@@ -14,3 +14,8 @@ services:
   OxidEsales\EshopCommunity\Internal\Framework\Theme\Command\ThemeActivateCommand:
     tags:
       - { name: 'console.command', command: 'oe:theme:activate' }
+
+  OxidEsales\EshopCommunity\Internal\Framework\Theme\Event\ThemeSettingTypeChangeCollectorInterface:
+    class: OxidEsales\EshopCommunity\Internal\Framework\Theme\Event\ThemeSettingTypeChangeCollector
+    tags:
+      - { name: kernel.event_subscriber }

@@ -7,6 +7,9 @@
 
 namespace OxidEsales\EshopCommunity\Core;
 
+use OxidEsales\EshopCommunity\Core\Di\ContainerFacade;
+use OxidEsales\EshopCommunity\Internal\Framework\Theme\Event\ThemeSettingTypeChangedEvent;
+
 /**
  * Settings handler class.
  *
@@ -66,6 +69,7 @@ class SettingsHandler extends \OxidEsales\Eshop\Core\Base
         $config = \OxidEsales\Eshop\Core\Registry::getConfig();
         $shopId = $config->getShopId();
         $moduleConfigs = $this->getModuleConfigs($moduleId);
+        $moduleConfigTypes = $this->getModuleConfigTypes($moduleId);
         $db = \OxidEsales\Eshop\Core\DatabaseProvider::getDb();
 
         if (is_array($moduleSettings)) {
@@ -78,6 +82,18 @@ class SettingsHandler extends \OxidEsales\Eshop\Core\Base
 
                 if ($this->isTheme($moduleId)) {
                     $value = array_key_exists($name, $moduleConfigs) ? $moduleConfigs[$name] : $setting["value"];
+                    if ($this->hasTypeChanged($name, $type, $moduleConfigTypes)) {
+                        $value = $setting["value"];
+                        ContainerFacade::dispatch(
+                            new ThemeSettingTypeChangedEvent(
+                                $shopId,
+                                $moduleId,
+                                $name,
+                                $moduleConfigTypes[$name],
+                                $type
+                            )
+                        );
+                    }
                 } else {
                     $value = is_null($config->getConfigParam($name)) ? $setting["value"] : $config->getConfigParam($name);
                 }
@@ -228,5 +244,30 @@ class SettingsHandler extends \OxidEsales\Eshop\Core\Base
     protected function getModuleConfigId($moduleId)
     {
         return $this->moduleType . ':' . $moduleId;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function getModuleConfigTypes(string $moduleId): array
+    {
+        $db = \OxidEsales\Eshop\Core\DatabaseProvider::getDb(\OxidEsales\Eshop\Core\DatabaseProvider::FETCH_MODE_ASSOC);
+        $rows = $db->getAll(
+            "SELECT oxvarname, oxvartype FROM oxconfig WHERE oxmodule = :oxmodule AND oxshopid = :oxshopid",
+            [
+                ':oxmodule' => $this->getModuleConfigId($moduleId),
+                ':oxshopid' => \OxidEsales\Eshop\Core\Registry::getConfig()->getShopId(),
+            ]
+        );
+
+        return array_column($rows, 'oxvartype', 'oxvarname');
+    }
+
+    /**
+     * @param array<string, string> $moduleConfigTypes
+     */
+    private function hasTypeChanged(string $name, string $type, array $moduleConfigTypes): bool
+    {
+        return array_key_exists($name, $moduleConfigTypes) && $moduleConfigTypes[$name] !== $type;
     }
 }

@@ -11,6 +11,7 @@ namespace OxidEsales\EshopCommunity\Internal\Framework\Theme\Command;
 
 use OxidEsales\EshopCommunity\Internal\Framework\Module\Cache\ModuleCacheServiceInterface;
 use OxidEsales\EshopCommunity\Internal\Framework\Templating\Cache\TemplateCacheServiceInterface;
+use OxidEsales\EshopCommunity\Internal\Framework\Theme\Event\ThemeSettingTypeChangeCollectorInterface;
 use OxidEsales\EshopCommunity\Internal\Transition\Adapter\ShopAdapterInterface;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -20,14 +21,17 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 class ThemeActivateCommand extends Command
 {
-    private const MESSAGE_THEME_IS_ACTIVE = 'Theme - "%s" is already active.';
+    private const MESSAGE_THEME_IS_ACTIVE = 'Theme - "%s" is already active. Theme settings were synchronized.';
     private const MESSAGE_THEME_ACTIVATED = 'Theme - "%s" was activated.';
     private const MESSAGE_THEME_NOT_FOUND = 'Theme - "%s" not found.';
+    private const MESSAGE_SETTING_TYPE_CHANGED =
+        'Type of theme setting "%s" changed from "%s" to "%s". Its value was replaced with the value from theme.php.';
 
     public function __construct(
         private readonly ShopAdapterInterface $shopAdapter,
         private readonly TemplateCacheServiceInterface $templateCacheService,
-        private readonly ModuleCacheServiceInterface $moduleCacheService
+        private readonly ModuleCacheServiceInterface $moduleCacheService,
+        private readonly ThemeSettingTypeChangeCollectorInterface $typeChangeCollector
     ) {
         parent::__construct();
     }
@@ -49,15 +53,24 @@ class ThemeActivateCommand extends Command
             return Command::FAILURE;
         }
 
-        if ($this->shopAdapter->getActiveThemeId() === $themeId) {
-            $style->info(sprintf(self::MESSAGE_THEME_IS_ACTIVE, $themeId));
-            return Command::SUCCESS;
-        }
+        $alreadyActive = $this->shopAdapter->getActiveThemeId() === $themeId;
 
         $this->shopAdapter->activateTheme($themeId);
         $this->moduleCacheService->invalidateAll();
         $this->templateCacheService->invalidateTemplateCache();
-        $style->success(sprintf(self::MESSAGE_THEME_ACTIVATED, $themeId));
+
+        foreach ($this->typeChangeCollector->getTypeChanges() as $typeChange) {
+            $style->warning(sprintf(
+                self::MESSAGE_SETTING_TYPE_CHANGED,
+                $typeChange->getSettingName(),
+                $typeChange->getPreviousType(),
+                $typeChange->getType()
+            ));
+        }
+
+        $alreadyActive
+            ? $style->info(sprintf(self::MESSAGE_THEME_IS_ACTIVE, $themeId))
+            : $style->success(sprintf(self::MESSAGE_THEME_ACTIVATED, $themeId));
 
         return Command::SUCCESS;
     }
