@@ -14,9 +14,11 @@ use OxidEsales\EshopCommunity\Internal\Framework\Theme\Activation\Service\ThemeA
 use OxidEsales\EshopCommunity\Internal\Framework\Theme\Configuration\Dao\ThemeConfigurationDaoInterface;
 use OxidEsales\EshopCommunity\Internal\Framework\Theme\Configuration\DataObject\ThemeConfiguration;
 use OxidEsales\EshopCommunity\Internal\Framework\Theme\Configuration\Provider\ThemeConfigurationProviderInterface;
+use OxidEsales\EshopCommunity\Internal\Framework\Theme\Install\Event\ThemeSettingTypeChangedEvent;
 use OxidEsales\EshopCommunity\Internal\Framework\Theme\Install\Exception\ThemeConfigurationInstallException;
 use OxidEsales\EshopCommunity\Internal\Framework\Theme\MetaData\Provider\ThemeMetaDataProviderInterface;
 use OxidEsales\EshopCommunity\Internal\Transition\Utility\BasicContextInterface;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Filesystem\Path;
 use Throwable;
 
@@ -29,6 +31,7 @@ readonly class ThemeConfigurationInstaller implements ThemeConfigurationInstalle
         private ShopConfigurationDaoInterface $shopConfigurationDao,
         private BasicContextInterface $context,
         private ThemeActivationServiceInterface $themeActivationService,
+        private EventDispatcherInterface $eventDispatcher,
     ) {
     }
 
@@ -47,7 +50,8 @@ readonly class ThemeConfigurationInstaller implements ThemeConfigurationInstalle
                 if ($this->themeConfigurationDao->exists($configuration->getId(), $shopId)) {
                     $this->keepCustomisedValues(
                         $configuration,
-                        $this->themeConfigurationDao->get($configuration->getId(), $shopId)
+                        $this->themeConfigurationDao->get($configuration->getId(), $shopId),
+                        $shopId
                     );
                 }
 
@@ -91,12 +95,27 @@ readonly class ThemeConfigurationInstaller implements ThemeConfigurationInstalle
         return true;
     }
 
-    private function keepCustomisedValues(ThemeConfiguration $configuration, ThemeConfiguration $installed): void
-    {
+    private function keepCustomisedValues(
+        ThemeConfiguration $configuration,
+        ThemeConfiguration $installed,
+        int $shopId
+    ): void {
         foreach ($configuration->getThemeSettings() as $setting) {
             $installedSetting = $installed->getSettingByName($setting->getName());
-            if ($installedSetting !== null) {
+            if ($installedSetting === null) {
+                continue;
+            }
+
+            if ($installedSetting->getType() === $setting->getType()) {
                 $setting->setValue($installedSetting->getValue());
+            } else {
+                $this->eventDispatcher->dispatch(new ThemeSettingTypeChangedEvent(
+                    $shopId,
+                    $configuration->getId(),
+                    $setting->getName(),
+                    $installedSetting->getType(),
+                    $setting->getType()
+                ));
             }
         }
     }

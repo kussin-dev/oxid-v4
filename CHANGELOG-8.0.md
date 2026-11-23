@@ -19,6 +19,7 @@
   - `ThemeSettingServiceInterface`, `ActiveThemeProviderInterface`, `ThemePathProviderInterface` and `ThemeViewServiceInterface` to read theme settings, the active theme and theme data
   - `ViewConfig::getThemeSettings()` to read theme settings in templates
   - `ThemeConfigurationChangedEvent`
+- `ThemeSettingTypeChangedEvent`
 
 ### Changed
 - `RandomTokenGenerator` enforces a minimum token length of eight characters
@@ -32,6 +33,7 @@
   - A child theme declares its parent theme in its `metadata.yaml`
   - `Config::getConfigParam()` no longer returns theme settings, use `ThemeSettingServiceInterface` instead
 - `ThemeActivatedEvent` moved from namespace `Internal\Framework\Theme\Event` to `Internal\Framework\Theme\Activation\Event`
+- Theme settings with a changed type get the value from the theme's `config.yaml` on reinstall
 
 ### Deprecated
 - `ProjectMigrationPathProvider`

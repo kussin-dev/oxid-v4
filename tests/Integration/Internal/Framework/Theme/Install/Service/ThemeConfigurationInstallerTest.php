@@ -19,6 +19,7 @@ use OxidEsales\EshopCommunity\Internal\Framework\Theme\MetaData\Provider\ThemeMe
 use OxidEsales\EshopCommunity\Internal\Transition\Utility\BasicContextInterface;
 use OxidEsales\EshopCommunity\Tests\ContainerTrait;
 use OxidEsales\EshopCommunity\Tests\Integration\IntegrationTestCase;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Filesystem\Path;
 
 final class ThemeConfigurationInstallerTest extends IntegrationTestCase
@@ -162,6 +163,7 @@ final class ThemeConfigurationInstallerTest extends IntegrationTestCase
             $shopConfigurationDao,
             $context,
             $this->get(ThemeActivationServiceInterface::class),
+            $this->get(EventDispatcherInterface::class),
         );
 
         $installer->install($this->themePath);

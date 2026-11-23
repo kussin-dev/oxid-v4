@@ -15,12 +15,14 @@ use OxidEsales\EshopCommunity\Internal\Framework\Theme\Configuration\Dao\ThemeCo
 use OxidEsales\EshopCommunity\Internal\Framework\Theme\Configuration\DataObject\Setting;
 use OxidEsales\EshopCommunity\Internal\Framework\Theme\Configuration\DataObject\ThemeConfiguration;
 use OxidEsales\EshopCommunity\Internal\Framework\Theme\Configuration\Provider\ThemeConfigurationProviderInterface;
+use OxidEsales\EshopCommunity\Internal\Framework\Theme\Install\Event\ThemeSettingTypeChangedEvent;
 use OxidEsales\EshopCommunity\Internal\Framework\Theme\Install\Exception\ThemeConfigurationInstallException;
 use OxidEsales\EshopCommunity\Internal\Framework\Theme\Install\Service\ThemeConfigurationInstaller;
 use OxidEsales\EshopCommunity\Internal\Framework\Theme\MetaData\DataObject\ThemeMetaData;
 use OxidEsales\EshopCommunity\Internal\Framework\Theme\MetaData\Provider\ThemeMetaDataProviderInterface;
 use OxidEsales\EshopCommunity\Internal\Transition\Utility\BasicContextInterface;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class ThemeConfigurationInstallerTest extends TestCase
 {
@@ -59,10 +61,10 @@ final class ThemeConfigurationInstallerTest extends TestCase
         $this->assertSettingValue('defaultValue', 'testSetting', $savedConfigs[2]);
     }
 
-    public function testReinstallKeepsCustomisedValueButTakesPackageSettingType(): void
+    public function testReinstallReplacesStoredValueWhenSettingTypeChanged(): void
     {
-        $installedSetting = (new Setting())->setName('testSetting')->setType('bool')->setValue('customValue');
-        $installed = (new ThemeConfiguration())->setId('testTheme')->addThemeSetting($installedSetting);
+        $storedBoolSetting = (new Setting())->setName('testSetting')->setType('bool')->setValue(true);
+        $installed = (new ThemeConfiguration())->setId('testTheme')->addThemeSetting($storedBoolSetting);
 
         $savedConfigs = [];
         $dao = $this->createStub(ThemeConfigurationDaoInterface::class);
@@ -74,8 +76,36 @@ final class ThemeConfigurationInstallerTest extends TestCase
 
         $this->createInstaller($dao, shopIds: [1])->install($this->themePath);
 
-        $this->assertSettingValue('customValue', 'testSetting', $savedConfigs[1]);
-        $this->assertSame('str', $savedConfigs[1]->getSettingByName('testSetting')->getType());
+        $this->assertSettingValue('defaultValue', 'testSetting', $savedConfigs[1]);
+    }
+
+    public function testReinstallDispatchesEventWhenSettingTypeChanged(): void
+    {
+        $storedBoolSetting = (new Setting())->setName('testSetting')->setType('bool')->setValue(true);
+        $installed = (new ThemeConfiguration())->setId('testTheme')->addThemeSetting($storedBoolSetting);
+
+        $dao = $this->createStub(ThemeConfigurationDaoInterface::class);
+        $dao->method('exists')->willReturn(true);
+        $dao->method('get')->willReturn($installed);
+
+        $eventDispatcher = $this->createMock(EventDispatcherInterface::class);
+        $eventDispatcher->expects($this->once())
+            ->method('dispatch')
+            ->with(new ThemeSettingTypeChangedEvent(1, 'testTheme', 'testSetting', 'bool', 'str'));
+
+        $this->createInstaller($dao, shopIds: [1], eventDispatcher: $eventDispatcher)->install($this->themePath);
+    }
+
+    public function testReinstallDispatchesNoEventWhenSettingTypeIsUnchanged(): void
+    {
+        $dao = $this->createStub(ThemeConfigurationDaoInterface::class);
+        $dao->method('exists')->willReturn(true);
+        $dao->method('get')->willReturn($this->buildConfiguration(settingValues: ['testSetting' => 'customValue']));
+
+        $eventDispatcher = $this->createMock(EventDispatcherInterface::class);
+        $eventDispatcher->expects($this->never())->method('dispatch');
+
+        $this->createInstaller($dao, shopIds: [1], eventDispatcher: $eventDispatcher)->install($this->themePath);
     }
 
     public function testInstallThrowsWhenShopFails(): void
@@ -166,6 +196,7 @@ final class ThemeConfigurationInstallerTest extends TestCase
         ThemeConfigurationDaoInterface $dao,
         array $shopIds = [1],
         ?ThemeActivationServiceInterface $activationService = null,
+        ?EventDispatcherInterface $eventDispatcher = null,
     ): ThemeConfigurationInstaller {
         $metaData = (new ThemeMetaData())->setId('testTheme');
 
@@ -192,6 +223,7 @@ final class ThemeConfigurationInstallerTest extends TestCase
             $shopConfigurationDao,
             $context,
             $activationService ?? $this->createStub(ThemeActivationServiceInterface::class),
+            $eventDispatcher ?? $this->createStub(EventDispatcherInterface::class),
         );
     }
 
