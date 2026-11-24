@@ -19,7 +19,7 @@
   - `ThemeSettingServiceInterface`, `ActiveThemeProviderInterface`, `ThemePathProviderInterface` and `ThemeViewServiceInterface` to read theme settings, the active theme and theme data
   - `ViewConfig::getThemeSettings()` to read theme settings in templates
   - `ThemeConfigurationChangedEvent`
-- `ThemeSettingTypeChangedEvent`
+- `ThemeSettingTypeChangedEvent` and `ThemeSettingTypeChangedEventSubscriber`
 
 ### Changed
 - `RandomTokenGenerator` enforces a minimum token length of eight characters
